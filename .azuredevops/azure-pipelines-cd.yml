@@ -1,0 +1,104 @@
+trigger: none
+
+parameters:
+  - name: artifactBuildId
+    displayName: CI build ID to deploy (leave empty to use the latest successful main build)
+    type: string
+    default: ''
+
+variables:
+  - name: azureServiceConnection
+    value: sc-azure-sql-ops
+  - name: location
+    value: eastus2
+  - name: resourceGroupPrefix
+    value: rg-azure-sql-ops
+
+stages:
+  - stage: DeployDev
+    displayName: Deploy DEV
+    jobs:
+      - deployment: InfraDev
+        displayName: Provision DEV infrastructure
+        environment: azure-sql-ops-dev
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: Deploy Bicep (dev)
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az group create --name $(resourceGroupPrefix)-dev --location $(location)
+                      az deployment group create \
+                        --resource-group $(resourceGroupPrefix)-dev \
+                        --template-file infra/main.bicep \
+                        --parameters environmentName=dev \
+                        --parameters sqlAdminObjectId=$(SQL_ADMIN_OBJECT_ID) \
+                        --parameters sqlAdminName=$(SQL_ADMIN_NAME)
+
+  - stage: DeployUat
+    displayName: Deploy UAT
+    dependsOn: DeployDev
+    condition: succeeded()
+    jobs:
+      - deployment: InfraUat
+        displayName: Provision UAT infrastructure
+        environment: azure-sql-ops-uat
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: Deploy Bicep (uat)
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az group create --name $(resourceGroupPrefix)-uat --location $(location)
+                      az deployment group create \
+                        --resource-group $(resourceGroupPrefix)-uat \
+                        --template-file infra/main.bicep \
+                        --parameters environmentName=uat \
+                        --parameters sqlAdminObjectId=$(SQL_ADMIN_OBJECT_ID) \
+                        --parameters sqlAdminName=$(SQL_ADMIN_NAME)
+
+  - stage: DeployProd
+    displayName: Deploy PROD
+    dependsOn: DeployUat
+    condition: succeeded()
+    jobs:
+      - deployment: InfraProd
+        displayName: Provision PROD infrastructure
+        environment: azure-sql-ops-prod
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: Deploy Bicep (prod)
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az group create --name $(resourceGroupPrefix)-prod --location $(location)
+                      az deployment group create \
+                        --resource-group $(resourceGroupPrefix)-prod \
+                        --template-file infra/main.bicep \
+                        --parameters environmentName=prod \
+                        --parameters sqlAdminObjectId=$(SQL_ADMIN_OBJECT_ID) \
+                        --parameters sqlAdminName=$(SQL_ADMIN_NAME)

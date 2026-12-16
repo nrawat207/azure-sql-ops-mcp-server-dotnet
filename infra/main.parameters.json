@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": {
+      "value": "${AZURE_ENV_NAME}"
+    },
+    "location": {
+      "value": "${AZURE_LOCATION}"
+    },
+    "baseName": {
+      "value": "azsqlops"
+    },
+    "sqlAdminObjectId": {
+      "value": "${AZURE_SQL_ADMIN_OBJECT_ID}"
+    },
+    "sqlAdminName": {
+      "value": "${AZURE_SQL_ADMIN_NAME}"
+    },
+    "sqlAdminPrincipalType": {
+      "value": "${AZURE_SQL_ADMIN_PRINCIPAL_TYPE=Group}"
+    },
+    "devClientIpAddress": {
+      "value": "${AZURE_DEV_CLIENT_IP=}"
+    },
+    "mcpPrincipalId": {
+      "value": "${AZURE_MCP_PRINCIPAL_ID=}"
+    },
+    "tags": {
+      "value": {
+        "owner": "platform-team"
+      }
+    }
+  }
+}

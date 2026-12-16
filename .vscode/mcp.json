@@ -1,0 +1,22 @@
+{
+  "inputs": [
+    {
+      "id": "azureSqlConnectionString",
+      "type": "promptString",
+      "description": "Azure SQL connection string (no credentials; Entra ID token auth is used). Example: Server=tcp:<server>.database.windows.net,1433;Database=<db>;Encrypt=True;TrustServerCertificate=False;",
+      "password": true
+    }
+  ],
+  "servers": {
+    "azure-sql-ops": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": [
+        "${workspaceFolder}/src/AzureSqlOps.McpServer/bin/Release/net10.0/AzureSqlOps.McpServer.dll"
+      ],
+      "env": {
+        "AZURE_SQL_CONNECTION_STRING": "${input:azureSqlConnectionString}"
+      }
+    }
+  }
+}

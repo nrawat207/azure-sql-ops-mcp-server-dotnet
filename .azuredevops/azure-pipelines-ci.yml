@@ -1,0 +1,87 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    exclude:
+      - docs/*
+      - README.md
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  buildConfiguration: Release
+  dotnetVersion: '10.x'
+  solution: azure-sql-ops-mcp-server-dotnet.sln
+
+stages:
+  - stage: Build
+    displayName: Build, test, and lint
+    jobs:
+      - job: BuildAndTest
+        displayName: Restore, build, test, Bicep lint
+        steps:
+          - checkout: self
+            fetchDepth: 0
+
+          - task: UseDotNet@2
+            displayName: Install .NET SDK
+            inputs:
+              packageType: sdk
+              version: $(dotnetVersion)
+
+          - script: dotnet restore $(solution)
+            displayName: Restore NuGet packages
+
+          - script: dotnet build $(solution) --configuration $(buildConfiguration) --no-restore
+            displayName: Build solution
+
+          - script: >-
+              dotnet test $(solution) --configuration $(buildConfiguration) --no-build
+              --logger "trx;LogFileName=tests.trx"
+              --collect:"XPlat Code Coverage"
+              --results-directory $(Agent.TempDirectory)/TestResults
+            displayName: Run unit tests
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '$(Agent.TempDirectory)/TestResults/**/*.trx'
+              testRunTitle: Unit tests
+              failTaskOnFailedTests: true
+
+          - task: PublishCodeCoverageResults@2
+            displayName: Publish code coverage
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: '$(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml'
+
+          - script: az bicep build --file infra/main.bicep --stdout > /dev/null
+            displayName: Lint Bicep (main)
+
+          - script: |
+              az bicep build --file infra/modules/sql.bicep --stdout > /dev/null
+              az bicep build --file infra/modules/security.bicep --stdout > /dev/null
+              az bicep build --file infra/modules/monitoring.bicep --stdout > /dev/null
+              az bicep build --file infra/modules/network.bicep --stdout > /dev/null
+            displayName: Lint Bicep (modules)
+
+          - script: >-
+              dotnet publish src/AzureSqlOps.McpServer/AzureSqlOps.McpServer.csproj
+              --configuration $(buildConfiguration) --no-restore
+              --output $(Build.ArtifactStagingDirectory)/mcp-server
+            displayName: Publish MCP server
+
+          - task: PublishBuildArtifacts@1
+            displayName: Publish MCP server artifact
+            inputs:
+              PathtoPublish: $(Build.ArtifactStagingDirectory)/mcp-server
+              ArtifactName: mcp-server
